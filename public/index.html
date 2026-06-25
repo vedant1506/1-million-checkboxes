@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1 Million Checkboxes</title>
+    <style>
+        body { 
+            margin: 0; 
+            padding: 0; 
+            background-color: #f0f0f0; 
+            font-family: sans-serif;
+            overflow: hidden; /* Hide body scroll */
+        }
+        #header {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            background: #2c3e50;
+            color: white;
+            padding: 15px 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 100;
+        }
+        /* The container handles the scrolling */
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            overflow: auto; 
+            padding-top: 60px; /* Space for header */
+            cursor: crosshair;
+        }
+        /* The canvas itself */
+        canvas {
+            background-color: white;
+            box-shadow: 0 0 20px rgba(0,0,0,0.2);
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <h2>🟩 1 Million Checkboxes Architecture</h2>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="grid" width="5000" height="5000"></canvas>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const canvas = document.getElementById('grid');
+        const ctx = canvas.getContext('2d');
+        const BOX_SIZE = 5;
+        const GRID_WIDTH = 1000; // 1000 columns
+
+        // Helper function to draw a single checkbox
+        function drawBox(index, state) {
+            // Calculate X and Y coordinates based on the index
+            const x = (index % GRID_WIDTH) * BOX_SIZE;
+            const y = Math.floor(index / GRID_WIDTH) * BOX_SIZE;
+
+            if (state === 1) {
+                ctx.fillStyle = '#27ae60'; // Checked (Green)
+                ctx.fillRect(x, y, BOX_SIZE, BOX_SIZE);
+            } else {
+                ctx.fillStyle = '#ffffff'; // Unchecked (White)
+                ctx.fillRect(x, y, BOX_SIZE, BOX_SIZE);
+            }
+            
+            // Add a subtle border to make it look like a box
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.strokeRect(x, y, BOX_SIZE, BOX_SIZE);
+        }
+
+        // 1. Initial Load: Parse the binary buffer and draw the board
+        socket.on('initial-state', (buffer) => {
+            const checkboxes = new Uint8Array(buffer);
+            for (let i = 0; i < checkboxes.length; i++) {
+                drawBox(i, checkboxes[i]);
+            }
+        });
+
+        // 2. Handle Clicks on the Canvas
+        canvas.addEventListener('mousedown', (event) => {
+            const rect = canvas.getBoundingClientRect();
+            // Get exact click coordinates inside the canvas
+            const clickX = event.clientX - rect.left;
+            const clickY = event.clientY - rect.top;
+
+            // Figure out which grid column and row were clicked
+            const gridX = Math.floor(clickX / BOX_SIZE);
+            const gridY = Math.floor(clickY / BOX_SIZE);
+            
+            // Convert X,Y back to our single array index
+            const index = (gridY * GRID_WIDTH) + gridX;
+
+            // Tell the server we clicked this box!
+            socket.emit('toggle-box', index);
+        });
+
+        // 3. Receive the batched updates from the server
+        socket.on('batch-update', (changes) => {
+            changes.forEach(change => {
+                drawBox(change.index, change.state);
+            });
+        });
+    </script>
+</body>
+</html>
